@@ -20,17 +20,30 @@ public class OrdersController : ControllerBase
     {
         try
         {
-            var order = await _orderService.CreateOrder(dto);
+            var userIdClaim = User.FindFirst(
+                System.Security.Claims.ClaimTypes.NameIdentifier
+            );
+
+            if (userIdClaim == null ||
+                !int.TryParse(userIdClaim.Value, out var cashierUserId))
+            {
+                return Unauthorized("Authenticated user ID is missing or invalid.");
+            }
+
+            var order = await _orderService.CreateOrder(
+                dto,
+                cashierUserId
+            );
 
             if (order == null)
                 return BadRequest("Invalid product");
 
             return Ok(new
-    {
-        message = "Order placed successfully",
-        orderId = order.Id,
-        createdAt = order.CreatedAt
-    });
+            {
+                message = "Order placed successfully",
+                orderId = order.Id,
+                createdAt = order.CreatedAt
+            });
         }
         catch (Exception ex)
         {

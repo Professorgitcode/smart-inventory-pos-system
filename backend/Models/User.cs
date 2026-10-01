@@ -55,4 +55,10 @@ public class User
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
     public DateTime? LastLoginAt { get; set; }
+
+    // ====================================
+    // SALES
+    // ====================================
+
+    public List<Order> Orders { get; set; } = new();
 }

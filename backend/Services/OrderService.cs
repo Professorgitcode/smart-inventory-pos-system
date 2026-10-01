@@ -12,7 +12,7 @@ public class OrderService
         _context = context;
     }
 
-    public async Task<Order?> CreateOrder(CreateOrderDto dto)
+    public async Task<Order?> CreateOrder(CreateOrderDto dto, int cashierUserId)
     {
         // ====================================
         // REQUEST VALIDATION
@@ -34,6 +34,17 @@ public class OrderService
             );
 
         // ====================================
+        // CASHIER VALIDATION
+        // ====================================
+
+        var cashier = await _context.Users.FindAsync(cashierUserId);
+
+        if (cashier == null)
+            throw new InvalidOperationException(
+                "Authenticated cashier could not be found."
+            );
+
+        // ====================================
         // CREATE ORDER
         // ====================================
 
@@ -42,6 +53,13 @@ public class OrderService
             // Orders are currently recorded in the server's
             // local business timezone (Africa/Harare).
             CreatedAt = DateTime.Now,
+
+            CashierUserId = cashierUserId,
+
+            // New orders begin unpaid until a payment
+            // is explicitly confirmed.
+            Status = OrderStatus.Pending,
+
             Items = new List<OrderItem>()
         };
 
