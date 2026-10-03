@@ -1,4 +1,4 @@
-using backend.Models;
+using backend.Domain.Entities;
 
 namespace backend.Services
 {

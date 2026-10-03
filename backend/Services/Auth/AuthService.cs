@@ -1,6 +1,6 @@
 using backend.DTOs.Auth;
-using backend.Models;
-using backend.Repositories.Auth;
+using backend.Domain.Entities;
+using backend.Application.Auth.Abstractions;
 using Microsoft.AspNetCore.Identity;
 
 namespace backend.Services.Auth;

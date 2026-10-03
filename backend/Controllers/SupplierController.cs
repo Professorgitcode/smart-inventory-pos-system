@@ -1,6 +1,6 @@
 using backend.DTOs;
-using backend.Data;
-using backend.Models;
+using backend.Infrastructure.Persistence;
+using backend.Domain.Entities;
 using backend.Services;
 using backend.Common;
 using Microsoft.AspNetCore.Authorization;

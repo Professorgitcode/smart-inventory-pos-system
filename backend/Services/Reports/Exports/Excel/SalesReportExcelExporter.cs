@@ -1,4 +1,4 @@
-using backend.Models;
+using backend.Domain.Entities;
 using ClosedXML.Excel;
 
 namespace backend.Services.Reports.Exports.Excel

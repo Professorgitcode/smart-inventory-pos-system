@@ -1,57 +1,86 @@
-using backend.Models;
-using backend.Data;
-using backend.DTOs;
-using Microsoft.EntityFrameworkCore;
+using backend.Application.Products.Abstractions;
+using backend.Domain.Entities;
+
 namespace backend.Services
 {
     public class ProductService
     {
-        private readonly AppDbContext _context;
+        private readonly IProductRepository _productRepository;
 
-        public ProductService(AppDbContext context)
+        public ProductService(IProductRepository productRepository)
         {
-            _context = context;
+            _productRepository = productRepository;
         }
+
+        // ====================================
+        // GET ALL PRODUCTS
+        // ====================================
 
         public async Task<List<Product>> GetAll()
         {
-            return await _context.Products.ToListAsync();
+            return await _productRepository.GetAllAsync();
         }
+
+        // ====================================
+        // GET PRODUCT BY ID
+        // ====================================
 
         public async Task<Product?> GetById(int id)
         {
-            return await _context.Products.FindAsync(id);
+            return await _productRepository.GetByIdAsync(id);
         }
+
+        // ====================================
+        // ADD PRODUCT
+        // ====================================
 
         public async Task<Product> Add(Product product)
         {
-            _context.Products.Add(product);
-            await _context.SaveChangesAsync();
+            await _productRepository.AddAsync(product);
+            await _productRepository.SaveChangesAsync();
+
             return product;
         }
 
-        public async Task<Product?> Update(int id, Product updatedProduct)
-        {
-            var product = await _context.Products.FindAsync(id);
+        // ====================================
+        // UPDATE PRODUCT
+        // ====================================
 
-            if (product == null) return null;
+        public async Task<Product?> Update(
+            int id,
+            Product updatedProduct
+        )
+        {
+            var product =
+                await _productRepository.GetByIdAsync(id);
+
+            if (product == null)
+                return null;
 
             product.Name = updatedProduct.Name;
             product.Price = updatedProduct.Price;
             product.StockQuantity = updatedProduct.StockQuantity;
 
-            await _context.SaveChangesAsync();
+            await _productRepository.SaveChangesAsync();
+
             return product;
         }
 
+        // ====================================
+        // DELETE PRODUCT
+        // ====================================
+
         public async Task<bool> Delete(int id)
         {
-            var product = await _context.Products.FindAsync(id);
+            var product =
+                await _productRepository.GetByIdAsync(id);
 
-            if (product == null) return false;
+            if (product == null)
+                return false;
 
-            _context.Products.Remove(product);
-            await _context.SaveChangesAsync();
+            await _productRepository.DeleteAsync(product);
+            await _productRepository.SaveChangesAsync();
+
             return true;
         }
     }

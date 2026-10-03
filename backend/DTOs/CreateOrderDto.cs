@@ -5,6 +5,21 @@ namespace backend.DTOs
     public class CreateOrderDto
     {
         // ====================================
+        // CUSTOMER SNAPSHOT
+        // ====================================
+
+        public string CustomerName { get; set; } =
+            "Walk-in Customer";
+
+        public string? CustomerPhone { get; set; }
+
+        // ====================================
+        // ORDER NOTES
+        // ====================================
+
+        public string? Notes { get; set; }
+
+        // ====================================
         // ORDER ITEMS
         // ====================================
 

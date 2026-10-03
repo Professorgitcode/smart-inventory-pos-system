@@ -1,5 +1,5 @@
-using backend.Models;
-using backend.Data;
+using backend.Domain.Entities;
+using backend.Infrastructure.Persistence;
 using backend.DTOs;
 using Microsoft.EntityFrameworkCore;
 

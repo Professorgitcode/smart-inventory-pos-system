@@ -1,4 +1,4 @@
-using backend.Models;
+using backend.Domain.Entities;
 using System.Text;
 
 namespace backend.Services.Reports.Exports.Csv

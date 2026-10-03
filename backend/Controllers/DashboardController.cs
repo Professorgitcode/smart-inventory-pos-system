@@ -1,8 +1,8 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using backend.Data;
+using backend.Infrastructure.Persistence;
 using System.Linq;
-using backend.Models;
+using backend.Domain.Entities;
 using System.Threading.Tasks;
 using System.Collections.Generic;
 using backend.DTOs; // for DashboardDto

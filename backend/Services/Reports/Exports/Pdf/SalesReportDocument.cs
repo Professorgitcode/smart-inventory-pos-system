@@ -1,4 +1,4 @@
-using backend.Models;
+using backend.Domain.Entities;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;

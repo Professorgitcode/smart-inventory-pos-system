@@ -1,6 +1,6 @@
-using backend.Data;
+using backend.Infrastructure.Persistence;
 using backend.DTOs;
-using backend.Models;
+using backend.Domain.Entities;
 using backend.Services.Reports.Exports.Csv;
 using backend.Services.Reports.Exports.Docx;
 using backend.Services.Reports.Exports.Excel;

@@ -1,15 +1,15 @@
-using backend.Data;
-using backend.Models;
+using backend.Application.Orders.Abstractions;
+using backend.Domain.Entities;
+using backend.Domain.Enums;
 using backend.DTOs;
-using Microsoft.EntityFrameworkCore;
 
 public class OrderService
 {
-    private readonly AppDbContext _context;
+    private readonly IOrderRepository _orderRepository;
 
-    public OrderService(AppDbContext context)
+    public OrderService(IOrderRepository orderRepository)
     {
-        _context = context;
+        _orderRepository = orderRepository;
     }
 
     public async Task<Order?> CreateOrder(CreateOrderDto dto, int cashierUserId)
@@ -37,7 +37,8 @@ public class OrderService
         // CASHIER VALIDATION
         // ====================================
 
-        var cashier = await _context.Users.FindAsync(cashierUserId);
+        var cashier =
+            await _orderRepository.GetUserByIdAsync(cashierUserId);
 
         if (cashier == null)
             throw new InvalidOperationException(
@@ -49,26 +50,51 @@ public class OrderService
         // ====================================
 
         var order = new Order
-        {
-            // Orders are currently recorded in the server's
-            // local business timezone (Africa/Harare).
-            CreatedAt = DateTime.Now,
+{
+    // Orders are currently recorded in the server's
+    // local business timezone (Africa/Harare).
+    CreatedAt = DateTime.Now,
 
-            CashierUserId = cashierUserId,
+    CashierUserId = cashierUserId,
 
-            // New orders begin unpaid until a payment
-            // is explicitly confirmed.
-            Status = OrderStatus.Pending,
+    // New orders begin unpaid until a payment
+    // is explicitly confirmed.
+    Status = OrderStatus.Pending,
 
-            Items = new List<OrderItem>()
-        };
+    // ====================================
+    // CUSTOMER SNAPSHOT
+    // ====================================
+
+    CustomerName =
+        string.IsNullOrWhiteSpace(dto.CustomerName)
+            ? "Walk-in Customer"
+            : dto.CustomerName.Trim(),
+
+    CustomerPhone =
+        string.IsNullOrWhiteSpace(dto.CustomerPhone)
+            ? null
+            : dto.CustomerPhone.Trim(),
+
+    Notes =
+        string.IsNullOrWhiteSpace(dto.Notes)
+            ? null
+            : dto.Notes.Trim(),
+
+    // ====================================
+    // ORDER CURRENCY
+    // ====================================
+
+    CurrencyCode = "USD",
+
+    Items = new List<OrderItem>()
+};
 
         decimal total = 0;
 
         foreach (var item in dto.Items)
         {
             var product =
-                await _context.Products.FindAsync(
+                await _orderRepository.GetProductByIdAsync(
                     item.ProductId
                 );
 
@@ -107,14 +133,26 @@ public class OrderService
         }
 
         // ====================================
-        // AUTHORITATIVE ORDER TOTAL
-        // ====================================
+// AUTHORITATIVE FINANCIAL SNAPSHOT
+// ====================================
 
-        order.TotalAmount = total;
+// Financial values are calculated by the backend.
+// The client does not control price or totals.
 
-        _context.Orders.Add(order);
+order.SubtotalAmount = total;
 
-        await _context.SaveChangesAsync();
+order.DiscountAmount = 0;
+
+order.TaxAmount = 0;
+
+order.TotalAmount =
+    order.SubtotalAmount
+    - order.DiscountAmount
+    + order.TaxAmount;
+
+        await _orderRepository.AddAsync(order);
+
+        await _orderRepository.SaveChangesAsync();
 
         return order;
     }

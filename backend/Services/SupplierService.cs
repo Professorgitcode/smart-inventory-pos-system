@@ -1,8 +1,6 @@
-using backend.Data;
 using backend.DTOs;
-using backend.Models;
-using backend.Repositories;
-using Microsoft.EntityFrameworkCore;
+using backend.Domain.Entities;
+using backend.Application.Suppliers.Abstractions;
 
 namespace backend.Services
 {

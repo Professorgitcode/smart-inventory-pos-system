@@ -1,4 +1,4 @@
-using backend.Models;
+using backend.Domain.Entities;
 using QuestPDF.Fluent;
 
 namespace backend.Services.Reports.Exports.Pdf

@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using backend.Services;
 using backend.DTOs;
-using backend.Models;
+using backend.Domain.Entities;
 
 namespace backend.Controllers
 {
