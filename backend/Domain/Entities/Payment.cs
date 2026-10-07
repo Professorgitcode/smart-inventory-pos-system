@@ -104,6 +104,10 @@ public class Payment
     // Paynow, OneMoney, bank, etc.
     public string? ProviderTransactionId { get; set; }
 
+    public string? RedirectUrl { get; set; }
+
+    public string? PollUrl { get; set; }
+
     // ====================================
     // TIMESTAMPS
     // ====================================

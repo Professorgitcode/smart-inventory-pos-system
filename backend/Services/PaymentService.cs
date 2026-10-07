@@ -6,10 +6,13 @@ using backend.DTOs;
 public class PaymentService
 {
     private readonly IPaymentRepository _paymentRepository;
-
-    public PaymentService(IPaymentRepository paymentRepository)
+    private readonly IPaymentGatewayResolver _paymentGatewayResolver;
+    public PaymentService(
+    IPaymentRepository paymentRepository,
+    IPaymentGatewayResolver paymentGatewayResolver)
     {
         _paymentRepository = paymentRepository;
+        _paymentGatewayResolver = paymentGatewayResolver;
     }
 
     // ====================================
@@ -115,15 +118,13 @@ public class PaymentService
         // CREATE PAYMENT
         // ====================================
 
+        // The payment is initially created as Pending.
+        // The resolved gateway determines the actual outcome.
         var payment = new Payment
         {
             OrderId = order.Id,
 
             Method = dto.Method,
-
-            // External provider integration is handled
-            // later through IPaymentGateway.
-            Provider = PaymentProvider.Internal,
 
             Status = PaymentStatus.Pending,
 
@@ -150,7 +151,59 @@ public class PaymentService
         };
 
         // ====================================
-        // ADD PAYMENT
+        // RESOLVE PAYMENT GATEWAY
+        // ====================================
+
+        var gateway =
+            _paymentGatewayResolver.Resolve(dto.Method);
+
+        // The gateway is authoritative for the provider
+        // and the initial payment outcome.
+        payment.Provider = gateway.Provider;
+
+        // ====================================
+        // INITIATE PAYMENT THROUGH GATEWAY
+        // ====================================
+
+        var gatewayResult =
+            await gateway.InitiatePaymentAsync(payment);
+
+        // ====================================
+        // APPLY GATEWAY RESULT
+        // ====================================
+
+        payment.Status = gatewayResult.Status;
+
+        payment.ProviderTransactionId =
+            gatewayResult.ProviderTransactionId;
+
+        payment.FailureReason =
+            gatewayResult.FailureReason;
+
+        payment.RedirectUrl =
+            gatewayResult.RedirectUrl;
+
+        payment.PollUrl =
+            gatewayResult.PollUrl;
+
+        // ====================================
+        // PAYMENT COMPLETION
+        // ====================================
+
+        // A payment is completed only when the gateway
+        // explicitly reports the Succeeded status.
+        //
+        // This is important for asynchronous providers
+        // such as Paynow, where successful initiation
+        // does not mean the customer has paid yet.
+
+        if (gatewayResult.Status == PaymentStatus.Succeeded)
+        {
+            payment.CompletedAt = DateTime.Now;
+        }
+
+        // ====================================
+        // SAVE PAYMENT
         // ====================================
 
         await _paymentRepository.AddAsync(payment);

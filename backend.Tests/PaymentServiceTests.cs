@@ -2,19 +2,45 @@ using backend.Application.Payments.Abstractions;
 using backend.Domain.Entities;
 using backend.Domain.Enums;
 using backend.DTOs;
+using backend.Infrastructure.Payments;
 using Moq;
 
 namespace backend.Tests;
 
 public class PaymentServiceTests
 {
-    private readonly Mock<IPaymentRepository> _paymentRepository;
     private readonly PaymentService _paymentService;
+    private readonly Mock<IPaymentRepository> _paymentRepository;
+    private readonly Mock<IPaymentGateway> _paymentGateway;
+    private readonly IPaymentGatewayResolver _paymentGatewayResolver;
 
     public PaymentServiceTests()
-    {
-        _paymentRepository = new Mock<IPaymentRepository>();
-        _paymentService = new PaymentService(_paymentRepository.Object);
+{
+    _paymentRepository = new Mock<IPaymentRepository>();
+    _paymentGateway = new Mock<IPaymentGateway>();
+
+        _paymentGateway
+        .Setup(gateway => gateway.Provider)
+        .Returns(PaymentProvider.Internal);
+
+    _paymentGateway
+        .Setup(gateway =>
+            gateway.InitiatePaymentAsync(It.IsAny<Payment>()))
+        .ReturnsAsync(new PaymentGatewayResult
+        {
+            Success = true,
+            Status = PaymentStatus.Succeeded
+        });
+
+    _paymentGatewayResolver =
+        new PaymentGatewayResolver(
+            new[] { _paymentGateway.Object }
+        );
+
+        _paymentService = new PaymentService(
+        _paymentRepository.Object,
+        _paymentGatewayResolver
+    );
     }
 
     private static CreatePaymentDto CreateValidDto(
@@ -156,7 +182,7 @@ public class PaymentServiceTests
         Assert.Equal(7, result.OrderId);
         Assert.Equal(PaymentMethod.Cash, result.Method);
         Assert.Equal(PaymentProvider.Internal, result.Provider);
-        Assert.Equal(PaymentStatus.Pending, result.Status);
+        Assert.Equal(PaymentStatus.Succeeded, result.Status);
     }
 
     [Fact]
@@ -257,4 +283,189 @@ public class PaymentServiceTests
             repository => repository.SaveChangesAsync(),
             Times.Once);
     }
+
+        // ====================================
+    // PAYMENT GATEWAY TESTS
+    // ====================================
+
+    [Fact]
+    public async Task CreatePaymentAsync_ValidCashPayment_ResolvesAndInvokesGateway()
+    {
+        var dto = CreateValidDto(amountReceived: 120m);
+        var order = CreatePendingOrder(totalAmount: 100m);
+
+        _paymentRepository
+            .Setup(repository => repository.GetOrderByIdAsync(1))
+            .ReturnsAsync(order);
+
+        _paymentGateway
+            .Setup(gateway => gateway.Provider)
+            .Returns(PaymentProvider.Internal);
+
+        _paymentGateway
+            .Setup(gateway =>
+                gateway.InitiatePaymentAsync(It.IsAny<Payment>()))
+            .ReturnsAsync(new PaymentGatewayResult
+            {
+                Success = true,
+                Status = PaymentStatus.Succeeded
+            });
+
+        var result =
+            await _paymentService.CreatePaymentAsync(dto);
+
+        _paymentGateway.Verify(
+            gateway =>
+                gateway.InitiatePaymentAsync(
+                    It.Is<Payment>(payment =>
+                        payment.OrderId == order.Id &&
+                        payment.Method == PaymentMethod.Cash &&
+                        payment.AmountDue == order.TotalAmount
+                    )),
+            Times.Once);
+
+        Assert.Equal(
+            PaymentStatus.Succeeded,
+            result.Status);
+    }
+
+        [Fact]
+    public async Task CreatePaymentAsync_ProcessingGatewayResult_KeepsPaymentProcessing()
+    {
+        var dto = CreateValidDto();
+        var order = CreatePendingOrder();
+
+        _paymentRepository
+            .Setup(repository => repository.GetOrderByIdAsync(1))
+            .ReturnsAsync(order);
+
+        _paymentGateway
+            .Setup(gateway =>
+                gateway.InitiatePaymentAsync(It.IsAny<Payment>()))
+            .ReturnsAsync(new PaymentGatewayResult
+            {
+                Success = true,
+                Status = PaymentStatus.Processing,
+                ProviderTransactionId = "PROVIDER-123",
+                RedirectUrl = "https://payment.example/checkout",
+                PollUrl = "https://payment.example/status"
+            });
+
+        var result =
+            await _paymentService.CreatePaymentAsync(dto);
+
+        Assert.Equal(
+            PaymentStatus.Processing,
+            result.Status);
+
+        Assert.Null(result.CompletedAt);
+
+        Assert.Equal(
+            "PROVIDER-123",
+            result.ProviderTransactionId);
+
+        Assert.Equal(
+            "https://payment.example/checkout",
+            result.RedirectUrl);
+
+        Assert.Equal(
+            "https://payment.example/status",
+            result.PollUrl);
+    }
+
+    [Fact]
+    public async Task CreatePaymentAsync_SucceededGatewayResult_SetsCompletedAt()
+    {
+        var dto = CreateValidDto();
+        var order = CreatePendingOrder();
+
+        _paymentRepository
+            .Setup(repository => repository.GetOrderByIdAsync(1))
+            .ReturnsAsync(order);
+
+        _paymentGateway
+            .Setup(gateway =>
+                gateway.InitiatePaymentAsync(It.IsAny<Payment>()))
+            .ReturnsAsync(new PaymentGatewayResult
+            {
+                Success = true,
+                Status = PaymentStatus.Succeeded,
+                ProviderTransactionId = "PROVIDER-456"
+            });
+
+        var result =
+            await _paymentService.CreatePaymentAsync(dto);
+
+        Assert.Equal(
+            PaymentStatus.Succeeded,
+            result.Status);
+
+        Assert.NotNull(result.CompletedAt);
+
+        Assert.Equal(
+            "PROVIDER-456",
+            result.ProviderTransactionId);
+    }
+
+    [Fact]
+    public async Task CreatePaymentAsync_FailedGatewayResult_KeepsPaymentFailed()
+    {
+        var dto = CreateValidDto();
+        var order = CreatePendingOrder();
+
+        _paymentRepository
+            .Setup(repository => repository.GetOrderByIdAsync(1))
+            .ReturnsAsync(order);
+
+        _paymentGateway
+            .Setup(gateway =>
+                gateway.InitiatePaymentAsync(It.IsAny<Payment>()))
+            .ReturnsAsync(new PaymentGatewayResult
+            {
+                Success = false,
+                Status = PaymentStatus.Failed,
+                FailureReason = "Payment was declined."
+            });
+
+        var result =
+            await _paymentService.CreatePaymentAsync(dto);
+
+        Assert.Equal(
+            PaymentStatus.Failed,
+            result.Status);
+
+        Assert.Null(result.CompletedAt);
+
+        Assert.Equal(
+            "Payment was declined.",
+            result.FailureReason);
+    }
+
+    [Fact]
+    public async Task CreatePaymentAsync_UnsupportedPaymentMethod_ThrowsBeforeSaving()
+    {
+        var dto = CreateValidDto(
+            method: PaymentMethod.EcoCash);
+
+        var order = CreatePendingOrder();
+
+        _paymentRepository
+            .Setup(repository => repository.GetOrderByIdAsync(1))
+            .ReturnsAsync(order);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            _paymentService.CreatePaymentAsync(dto));
+
+        _paymentRepository.Verify(
+            repository =>
+                repository.AddAsync(It.IsAny<Payment>()),
+            Times.Never);
+
+        _paymentRepository.Verify(
+            repository =>
+                repository.SaveChangesAsync(),
+            Times.Never);
+    }
+
+    // ====================================
 }

@@ -2,6 +2,8 @@ using backend.Infrastructure.Persistence;
 using backend.Infrastructure.Persistence.Seeding;
 using backend.Infrastructure.Persistence.Repositories;
 using backend.Infrastructure.Persistence.Repositories.Auth;
+using backend.Infrastructure.Payments;
+using backend.Infrastructure.Payments.Gateways;
 using backend.Domain.Entities;
 using backend.Services;
 using backend.Middleware;
@@ -10,6 +12,7 @@ using backend.Application.Orders.Abstractions;
 using backend.Application.Products.Abstractions;
 using backend.Application.Auth.Abstractions;
 using backend.Application.Payments.Abstractions;
+using backend.Application.Payments.Configuration;
 using QuestPDF.Infrastructure;
 using backend.Services.Auth;
 using Microsoft.AspNetCore.Identity;
@@ -41,6 +44,13 @@ if (string.IsNullOrWhiteSpace(jwtKey))
 
 var jwtIssuer = builder.Configuration["Jwt:Issuer"];
 var jwtAudience = builder.Configuration["Jwt:Audience"];
+// ====================================
+// PAYNOW CONFIGURATION
+// ====================================
+
+builder.Services.Configure<PaynowOptions>(
+    builder.Configuration.GetSection("Paynow")
+);
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -85,6 +95,9 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<SupplierIntelligenceService>();
 builder.Services.AddScoped<IReportService, ReportService>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
+builder.Services.AddScoped<IPaymentGateway, CashGateway>();
+builder.Services.AddScoped<IPaymentGateway, PaynowGateway>();
+builder.Services.AddScoped<IPaymentGatewayResolver,PaymentGatewayResolver>();
 builder.Services.AddScoped<SalesReportPdfExporter>();
 builder.Services.AddScoped<SalesReportExcelExporter>();
 builder.Services.AddScoped<SalesReportCsvExporter>();

@@ -63,6 +63,14 @@ namespace backend.Infrastructure.Persistence
                 .OnDelete(DeleteBehavior.Restrict);
 
             // ====================================
+            // PAYMENT TABLE CONFIGURATION
+            // ====================================
+
+            modelBuilder.Entity<Payment>()
+                .ToTable("Payment");
+
+
+            // ====================================
             // PAYMENT ENUM STORAGE
             // ====================================
 
