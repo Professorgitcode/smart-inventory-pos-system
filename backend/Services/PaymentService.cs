@@ -1,4 +1,5 @@
 using backend.Application.Payments.Abstractions;
+using backend.Application.Currencies.Abstractions;
 using backend.Domain.Entities;
 using backend.Domain.Enums;
 using backend.DTOs;
@@ -7,12 +8,15 @@ public class PaymentService
 {
     private readonly IPaymentRepository _paymentRepository;
     private readonly IPaymentGatewayResolver _paymentGatewayResolver;
+    private readonly IExchangeRateResolutionService _exchangeRateResolutionService;
     public PaymentService(
     IPaymentRepository paymentRepository,
-    IPaymentGatewayResolver paymentGatewayResolver)
+    IPaymentGatewayResolver paymentGatewayResolver,
+    IExchangeRateResolutionService exchangeRateResolutionService)
     {
         _paymentRepository = paymentRepository;
         _paymentGatewayResolver = paymentGatewayResolver;
+        _exchangeRateResolutionService = exchangeRateResolutionService;
     }
 
     // ====================================
@@ -78,29 +82,75 @@ public class PaymentService
             );
 
         // ====================================
-        // CURRENCY VALIDATION
+        // CURRENCY VALIDATION & CONVERSION
         // ====================================
 
-        if (!string.Equals(
+        var orderCurrencyCode =
+            order.CurrencyCode.Trim().ToUpperInvariant();
+
+        decimal amountDue;
+        decimal? exchangeRate = null;
+        string? rateSource = null;
+        DateTime? rateEffectiveAt = null;
+        DateTime? rateRetrievedAt = null;
+
+        // ====================================
+        // SAME-CURRENCY PAYMENT
+        // ====================================
+
+        if (string.Equals(
                 currencyCode,
-                order.CurrencyCode,
+                orderCurrencyCode,
                 StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidOperationException(
-                "Payment currency must match the order currency until exchange-rate support is implemented."
-            );
+            amountDue = order.TotalAmount;
+        }
+        // ====================================
+        // FOREIGN-CURRENCY PAYMENT
+        // ====================================
+
+        else
+        {
+            var resolution =
+                await _exchangeRateResolutionService.ResolveAsync(
+                    orderCurrencyCode,
+                    currencyCode
+                );
+
+            if (resolution.Rate.Rate <= 0)
+            {
+                throw new InvalidOperationException(
+                    "Exchange rate must be greater than zero."
+                );
+            }
+
+            amountDue =
+                order.TotalAmount *
+                resolution.Rate.Rate;
+
+            exchangeRate =
+                resolution.Rate.Rate;
+
+            rateSource =
+                resolution.Rate.Source;
+
+            rateEffectiveAt =
+                resolution.Rate.EffectiveAt;
+
+            rateRetrievedAt =
+                resolution.Rate.RetrievedAt;
         }
 
         // ====================================
-        // PAYMENT AMOUNT
+        // ORDER TOTAL VALIDATION
         // ====================================
 
-        var amountDue = order.TotalAmount;
-
         if (amountDue <= 0)
+        {
             throw new InvalidOperationException(
                 "Order total must be greater than zero."
             );
+        }
 
         // ====================================
         // CASH PAYMENT
@@ -113,7 +163,6 @@ public class PaymentService
                     "Cash received is less than the amount due."
                 );
         }
-
         // ====================================
         // CREATE PAYMENT
         // ====================================
@@ -133,6 +182,14 @@ public class PaymentService
             AmountDue = amountDue,
 
             AmountReceived = dto.AmountReceived,
+
+            ExchangeRate = exchangeRate,
+
+            RateSource = rateSource,
+
+            RateEffectiveAt = rateEffectiveAt,
+
+            RateRetrievedAt = rateRetrievedAt,
 
             ChangeAmount =
                 dto.Method == PaymentMethod.Cash
@@ -211,5 +268,6 @@ public class PaymentService
         await _paymentRepository.SaveChangesAsync();
 
         return payment;
+
     }
 }

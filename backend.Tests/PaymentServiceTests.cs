@@ -1,4 +1,6 @@
 using backend.Application.Payments.Abstractions;
+using backend.Application.Currencies.Abstractions;
+using backend.Application.Currencies.Models;
 using backend.Domain.Entities;
 using backend.Domain.Enums;
 using backend.DTOs;
@@ -12,12 +14,15 @@ public class PaymentServiceTests
     private readonly PaymentService _paymentService;
     private readonly Mock<IPaymentRepository> _paymentRepository;
     private readonly Mock<IPaymentGateway> _paymentGateway;
+    private readonly Mock<IExchangeRateResolutionService> _exchangeRateResolutionService;
     private readonly IPaymentGatewayResolver _paymentGatewayResolver;
 
     public PaymentServiceTests()
 {
     _paymentRepository = new Mock<IPaymentRepository>();
     _paymentGateway = new Mock<IPaymentGateway>();
+        _exchangeRateResolutionService =
+        new Mock<IExchangeRateResolutionService>();
 
         _paymentGateway
         .Setup(gateway => gateway.Provider)
@@ -39,7 +44,8 @@ public class PaymentServiceTests
 
         _paymentService = new PaymentService(
         _paymentRepository.Object,
-        _paymentGatewayResolver
+        _paymentGatewayResolver,
+        _exchangeRateResolutionService.Object
     );
     }
 
@@ -140,20 +146,6 @@ public class PaymentServiceTests
         var dto = CreateValidDto();
         var order = CreatePendingOrder();
         order.Status = OrderStatus.Paid;
-
-        _paymentRepository
-            .Setup(repository => repository.GetOrderByIdAsync(dto.OrderId))
-            .ReturnsAsync(order);
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            _paymentService.CreatePaymentAsync(dto));
-    }
-
-    [Fact]
-    public async Task CreatePaymentAsync_CurrencyMismatch_ThrowsInvalidOperationException()
-    {
-        var dto = CreateValidDto(currencyCode: "USD");
-        var order = CreatePendingOrder(currencyCode: "ZWG");
 
         _paymentRepository
             .Setup(repository => repository.GetOrderByIdAsync(dto.OrderId))
@@ -468,4 +460,177 @@ public class PaymentServiceTests
     }
 
     // ====================================
+    // FOREIGN CURRENCY PAYMENT
+    // ====================================
+
+    [Fact]
+    public async Task CreatePaymentAsync_ShouldConvertOrderAmountAndCaptureExchangeRateSnapshot()
+    {
+        // Arrange
+        var effectiveAt =
+            new DateTime(2026, 10, 3, 10, 0, 0);
+
+        var retrievedAt =
+            new DateTime(2026, 10, 3, 10, 5, 0);
+
+        var exchangeRate = new ExchangeRate
+        {
+            BaseCurrencyCode = "USD",
+            QuoteCurrencyCode = "ZWG",
+            Rate = 25.50m,
+            Source = "TestProvider",
+            EffectiveAt = effectiveAt,
+            RetrievedAt = retrievedAt,
+            IsActive = true
+        };
+
+        var resolution =
+            new ExchangeRateResolution
+            {
+                Rate = exchangeRate,
+                IsCached = false,
+                IsFresh = true,
+                Age = TimeSpan.FromMinutes(5)
+            };
+
+        var order =
+            CreatePendingOrder();
+
+        order.CurrencyCode = "USD";
+        order.TotalAmount = 100.00m;
+
+        var dto =
+            CreateValidDto();
+
+        dto.OrderId = order.Id;
+        dto.CurrencyCode = "ZWG";
+        dto.AmountReceived = 2550.00m;
+        dto.Method = PaymentMethod.Cash;
+
+        _paymentRepository
+            .Setup(repository =>
+                repository.GetOrderByIdAsync(order.Id))
+            .ReturnsAsync(order);
+
+        _exchangeRateResolutionService
+            .Setup(service =>
+                service.ResolveAsync(
+                    "USD",
+                    "ZWG",
+                    It.IsAny<CancellationToken>()))
+            .ReturnsAsync(resolution);
+
+        // Act
+        var payment =
+            await _paymentService.CreatePaymentAsync(dto);
+
+        // Assert
+        Assert.Equal("ZWG", payment.CurrencyCode);
+
+        Assert.Equal(
+            2550.00m,
+            payment.AmountDue
+        );
+
+        Assert.Equal(
+            25.50m,
+            payment.ExchangeRate
+        );
+
+        Assert.Equal(
+            "TestProvider",
+            payment.RateSource
+        );
+
+        Assert.Equal(
+            effectiveAt,
+            payment.RateEffectiveAt
+        );
+
+        Assert.Equal(
+            retrievedAt,
+            payment.RateRetrievedAt
+        );
+
+        _exchangeRateResolutionService.Verify(
+            service =>
+                service.ResolveAsync(
+                    "USD",
+                    "ZWG",
+                    It.IsAny<CancellationToken>()),
+            Times.Once
+        );
+    }
+
+    // ====================================
+    // FOREIGN CURRENCY GATEWAY AMOUNT
+    // ====================================
+
+    [Fact]
+    public async Task CreatePaymentAsync_ShouldSendConvertedAmountToGateway()
+    {
+        // Arrange
+        var exchangeRate = new ExchangeRate
+        {
+            BaseCurrencyCode = "USD",
+            QuoteCurrencyCode = "ZWG",
+            Rate = 25.50m,
+            Source = "TestProvider",
+            EffectiveAt = new DateTime(2026, 10, 3, 10, 0, 0),
+            RetrievedAt = new DateTime(2026, 10, 3, 10, 5, 0),
+            IsActive = true
+        };
+
+        var resolution =
+            new ExchangeRateResolution
+            {
+                Rate = exchangeRate,
+                IsCached = false,
+                IsFresh = true,
+                Age = TimeSpan.FromMinutes(5)
+            };
+
+        var order =
+            CreatePendingOrder();
+
+        order.CurrencyCode = "USD";
+        order.TotalAmount = 100.00m;
+
+        var dto =
+            CreateValidDto();
+
+        dto.OrderId = order.Id;
+        dto.CurrencyCode = "ZWG";
+        dto.AmountReceived = 2550.00m;
+        dto.Method = PaymentMethod.Cash;
+
+        _paymentRepository
+            .Setup(repository =>
+                repository.GetOrderByIdAsync(order.Id))
+            .ReturnsAsync(order);
+
+        _exchangeRateResolutionService
+            .Setup(service =>
+                service.ResolveAsync(
+                    "USD",
+                    "ZWG",
+                    It.IsAny<CancellationToken>()))
+            .ReturnsAsync(resolution);
+
+        // Act
+        await _paymentService.CreatePaymentAsync(dto);
+
+        // Assert
+        _paymentGateway.Verify(
+            gateway =>
+                gateway.InitiatePaymentAsync(
+                    It.Is<Payment>(payment =>
+                        payment.CurrencyCode == "ZWG" &&
+                        payment.AmountDue == 2550.00m &&
+                        payment.ExchangeRate == 25.50m &&
+                        payment.RateSource == "TestProvider"
+                    )),
+            Times.Once
+        );
+    }
 }

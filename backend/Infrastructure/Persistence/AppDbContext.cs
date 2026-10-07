@@ -16,6 +16,8 @@ namespace backend.Infrastructure.Persistence
         public DbSet<OrderItem> OrderItems { get; set; }
         public DbSet<User> Users { get; set; }
         public DbSet<Payment> Payments { get; set; }
+        public DbSet<Currency> Currencies { get; set; }
+        public DbSet<ExchangeRate> ExchangeRates { get; set; }
 
         // ====================================
         // DATABASE MODEL CONFIGURATION
@@ -124,6 +126,63 @@ namespace backend.Infrastructure.Persistence
                 .Property(p => p.CurrencyCode)
                 .HasMaxLength(3)
                 .IsRequired();
+
+            // ====================================
+            // CURRENCY CONFIGURATION
+            // ====================================
+
+            // Currency codes must be unique.
+            // This prevents duplicate USD, ZWG, ZAR, etc.
+            modelBuilder.Entity<Currency>()
+                .HasIndex(c => c.Code)
+                .IsUnique();
+
+            // ISO 4217 currency codes use three characters.
+            modelBuilder.Entity<Currency>()
+                .Property(c => c.Code)
+                .HasMaxLength(3)
+                .IsRequired();
+
+            // Currency name is required.
+            modelBuilder.Entity<Currency>()
+                .Property(c => c.Name)
+                .IsRequired();
+
+            // Currency symbol is required.
+            modelBuilder.Entity<Currency>()
+                .Property(c => c.Symbol)
+                .IsRequired();
+
+            // ====================================
+            // EXCHANGE RATE CONFIGURATION
+            // ====================================
+
+            modelBuilder.Entity<ExchangeRate>()
+                .Property(rate => rate.BaseCurrencyCode)
+                .HasMaxLength(3)
+                .IsRequired();
+
+            modelBuilder.Entity<ExchangeRate>()
+                .Property(rate => rate.QuoteCurrencyCode)
+                .HasMaxLength(3)
+                .IsRequired();
+
+            modelBuilder.Entity<ExchangeRate>()
+                .Property(rate => rate.Rate)
+                .HasPrecision(18, 8);
+
+            modelBuilder.Entity<ExchangeRate>()
+                .Property(rate => rate.Source)
+                .IsRequired();
+
+            modelBuilder.Entity<ExchangeRate>()
+                .HasIndex(
+                    rate => new
+                    {
+                        rate.BaseCurrencyCode,
+                        rate.QuoteCurrencyCode,
+                        rate.EffectiveAt
+                    });
         }
     }
 }

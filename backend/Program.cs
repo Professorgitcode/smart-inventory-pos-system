@@ -3,7 +3,9 @@ using backend.Infrastructure.Persistence.Seeding;
 using backend.Infrastructure.Persistence.Repositories;
 using backend.Infrastructure.Persistence.Repositories.Auth;
 using backend.Infrastructure.Payments;
+using backend.Infrastructure.Time;
 using backend.Infrastructure.Payments.Gateways;
+using backend.Infrastructure.ExternalServices.ExchangeRates;
 using backend.Domain.Entities;
 using backend.Services;
 using backend.Middleware;
@@ -13,6 +15,9 @@ using backend.Application.Products.Abstractions;
 using backend.Application.Auth.Abstractions;
 using backend.Application.Payments.Abstractions;
 using backend.Application.Payments.Configuration;
+using backend.Application.Common.Abstractions;
+using backend.Application.Currencies.Abstractions;
+using backend.Application.Currencies.Services;
 using QuestPDF.Infrastructure;
 using backend.Services.Auth;
 using Microsoft.AspNetCore.Identity;
@@ -90,6 +95,16 @@ builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IOrderRepository, OrderRepository>();
 builder.Services.AddScoped<IPaymentRepository, PaymentRepository>();
 builder.Services.AddScoped<IProductRepository, ProductRepository>();
+builder.Services.AddScoped<ICurrencyRepository, CurrencyRepository>();
+builder.Services.AddScoped<IExchangeRateRepository, ExchangeRateRepository>();
+builder.Services.AddScoped<IExchangeRateService, ExchangeRateService>();
+builder.Services.AddScoped<IExchangeRateSyncService, ExchangeRateSyncService>();
+builder.Services.AddScoped<IExchangeRateResolutionService, ExchangeRateResolutionService>();
+builder.Services.Configure<ExchangeRateOptions>(
+    builder.Configuration.GetSection("ExchangeRate"));
+builder.Services.Configure<ZimRateOptions>(
+    builder.Configuration.GetSection("ZimRate"));
+builder.Services.AddHttpClient<IExchangeRateProvider,ZimRateExchangeRateProvider>();
 builder.Services.AddScoped<PasswordHasher<User>>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<SupplierIntelligenceService>();
@@ -98,6 +113,7 @@ builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IPaymentGateway, CashGateway>();
 builder.Services.AddScoped<IPaymentGateway, PaynowGateway>();
 builder.Services.AddScoped<IPaymentGatewayResolver,PaymentGatewayResolver>();
+builder.Services.AddSingleton<IClock, SystemClock>();
 builder.Services.AddScoped<SalesReportPdfExporter>();
 builder.Services.AddScoped<SalesReportExcelExporter>();
 builder.Services.AddScoped<SalesReportCsvExporter>();
@@ -148,6 +164,8 @@ if (app.Environment.IsDevelopment())
         passwordHasher,
         builder.Configuration
     );
+
+    await CurrencySeeder.SeedAsync(context);
 
     app.MapOpenApi();
 }
